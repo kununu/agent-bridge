@@ -223,15 +223,17 @@ def render_agy():
 
     Events: `init` (conversation_id — the resumable sid), `step_update` (one per
     conversation step: agent_response carrying incremental `text_delta` chunks, tool
-    with `tool_info`, plus user_input/checkpoint/unknown bookkeeping), and a final
-    `result` that repeats the final agent text. So agent_response text is accumulated
-    per step and the completed message held back, codex-style: intermediate narration
-    flushes when a later step supersedes it, and the final answer prints once, after
-    the done-marker, from `result`.
+    with `tool_info`, error_message after a failed model call (its text stays in agy's
+    own transcript, not the stream), plus user_input/checkpoint/unknown bookkeeping),
+    and a final `result` that repeats the final agent text. So agent_response text is
+    accumulated per step and the completed message held back, codex-style: intermediate
+    narration flushes when a later step supersedes it, and the final answer prints once,
+    after the done-marker, from `result`.
     """
     pending = None   # newest completed agent_response, deferred so the final isn't doubled
     buf = ""         # text_delta accumulator for the agent_response step in progress
     last_msg = ""
+    errors = 0       # error_message steps seen so far
 
     def flush_pending():
         nonlocal pending
@@ -258,7 +260,12 @@ def render_agy():
             stype, state = su.get("step_type"), su.get("state")
             if stype == "agent_response":
                 buf += su.get("text_delta") or ""
-                if state == "DONE":
+                if state == "ERROR":
+                    buf = ""
+                    flush_pending()
+                    dur = su.get("duration_seconds")
+                    show(f"  · model step failed{f' after {dur:.1f}s' if isinstance(dur, (int, float)) else ''}")
+                elif state == "DONE":
                     txt = buf.strip()
                     buf = ""
                     if txt:
@@ -284,6 +291,11 @@ def render_agy():
                         bits.append(trim(out))
                     tag = "failed" if state == "ERROR" else "done"
                     show(f"    ↳ {name} {tag}{' · ' + ' · '.join(bits) if bits else ''}")
+            elif stype == "error_message" and state == "DONE":
+                errors += 1
+                flush_pending()
+                detail = su.get("text_delta") or su.get("error") or su.get("message")
+                show(f"  · agy reported an error (#{errors}): {trim(detail) if detail else 'no details on the stream'}")
 
         elif ev == "result":
             r = e.get("result", {})
