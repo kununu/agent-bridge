@@ -4,7 +4,9 @@
   streamed as `--output-format stream-json`. Print mode starts with no workspace and would
   work in its own scratch dir, so the bridge anchors it with `--add-dir <cwd>`.
 - **Progress signal:** narration and `· tool:` action lines as it works. Gaps between
-  events are it thinking — normal, not a hang.
+  events are it thinking — normal, not a hang — unless the last lines are
+  `· agy reported an error` or `· model step failed`: its model calls are failing, and it
+  can then stay silent without exiting.
 - **Effort:** `--effort low|medium|high`; the bridge maps `xhigh`/`max` down to `high`,
   the top tier every agy model has (the run header shows the mapping).
 - **Model:** `--model top` (and the short names `neon` / `gemini`) → `gemini-4-neon`, the
